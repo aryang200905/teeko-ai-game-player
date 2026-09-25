@@ -16,34 +16,26 @@ class TeekoPlayer:
         self.opp = self.pieces[0] if self.my_piece == self.pieces[1] else self.pieces[1]
 
     def make_move(self, state):
-        """ 
-        TODO: Selects a (row, col) space for the next move. You may assume that whenever
-        this function is called, it is this player's turn to move.
+        """ Selects a (row, col) space for the next move using minimax search.
+        Assumes it is this player's turn to move.
 
         Args:
-            state (list of lists): should be the current state of the game as saved in
-                this TeekoPlayer object. Note that this is NOT assumed to be a copy of
-                the game state and should NOT be modified within this method (use
-                place_piece() instead). Any modifications (e.g. to generate successors)
-                should be done on a deep copy of the state.
+            state (list of lists): the current state of the game as saved in this
+                TeekoPlayer object. This is NOT assumed to be a copy and is not
+                modified here; successors are generated on deep copies instead.
 
-                In the "drop phase", the state will contain less than 8 elements which
-                are not ' ' (a single space character).
+                In the "drop phase", the state contains fewer than 8 pieces (cells
+                that are not ' ').
 
         Return:
-            move (list): a list of move tuples such that its format is
+            move (list): a list of move tuples of the form
                     [(row, col), (source_row, source_col)]
-                where the (row, col) tuple is the location to place a piece and the
-                optional (source_row, source_col) tuple contains the location of the
-                piece the AI plans to relocate (for moves after the drop phase). In
-                the drop phase, this list should contain ONLY THE FIRST tuple.
-
-        Note that without drop phase behavior, the AI will just keep placing new markers
-            and will eventually take over the board. This is not a valid strategy and
-            will earn you no points.
+                where (row, col) is the location to place a piece and the optional
+                (source_row, source_col) is the piece being relocated (move phase).
+                In the drop phase, this list contains ONLY the first tuple.
         """
-        
-        _, best_move = self.max_value(state, 0)
+
+        _, best_move = self.max_value(state, 0, float('-inf'), float('inf'))
     
         if best_move is None:
             successors = self.succ(state, self.my_piece)
@@ -64,10 +56,13 @@ class TeekoPlayer:
 
         
 
-    def succ(self, state, my_piece): 
-        """
-        TODO: Generate a list of valid successors for the current game state 
-        on placing your piece. (defined by self.my_piece)
+    def succ(self, state, my_piece):
+        """ Generates the list of valid successor states for the given piece.
+
+        During the drop phase each empty cell is a candidate placement; during
+        the move phase each of the piece's markers may slide to an adjacent
+        empty cell (including diagonals). Returns a list of (new_state, move)
+        pairs, where move is in the same format returned by make_move().
         """
         successors = []
 
@@ -109,7 +104,6 @@ class TeekoPlayer:
     
     def opponent_move(self, move):
         """ Validates the opponent's next move against the internal board representation.
-        You don't need to touch this code.
 
         Args:
             move (list): a list of move tuples such that its format is
@@ -166,9 +160,11 @@ class TeekoPlayer:
 
     
     def heuristic_game_value(self, state):
-        """ 
-        TODO: Define the heuristic game value of the current board state taking into account players
-        and opponents
+        """ Estimates the value of a non-terminal board in the range (-1, 1).
+
+        Terminal states defer to game_value(). Otherwise, scores the board by the
+        best unobstructed line (4-in-a-row or 2x2 box) each player is building
+        toward, and returns the normalized difference (mine minus opponent's).
 
         Args:
         state (list of lists): either the current state of the game as saved in
@@ -225,8 +221,7 @@ class TeekoPlayer:
         return float(best_my - best_opp) / 4.0
  
     def game_value(self, state):
-        """ 
-        TODO: Checks the current board status for a win condition
+        """ Checks the board for a win condition.
 
         Args:
         state (list of lists): either the current state of the game as saved in
@@ -274,9 +269,17 @@ class TeekoPlayer:
         return 0  
     
     
-    def max_value(self, state, depth):
-        """
-        TODO: Complete the helper function to implement min-max as described in the writeup
+    def max_value(self, state, depth, alpha, beta):
+        """ Maximizing (this player) step of minimax with alpha-beta pruning.
+
+        Args:
+            state: the board to evaluate.
+            depth: current search depth (search stops at self.max_depth).
+            alpha, beta: the current alpha-beta window.
+
+        Returns:
+            (value, move): the best achievable value and the move that reaches it
+            (move is None at terminal/leaf states).
         """
         gv = self.game_value(state)
         if gv != 0 or depth == self.max_depth:
@@ -290,20 +293,22 @@ class TeekoPlayer:
             return self.heuristic_game_value(state), None
 
         for succ_state, move in successors:
-            val, _ = self.min_value(succ_state, depth + 1)
+            val, _ = self.min_value(succ_state, depth + 1, alpha, beta)
             if val > best_val:
                 best_val = val
                 best_move = move
+            alpha = max(alpha, best_val)
+            if alpha >= beta:
+                break  # beta cutoff
 
         return best_val, best_move
-    
-    def min_value(self, state, depth):
-        """
-        Min player (opponent). Implements the min step of minimax.
+
+    def min_value(self, state, depth, alpha, beta):
+        """ Minimizing (opponent) step of minimax with alpha-beta pruning.
 
         Returns:
-            (value, move) where value is the heuristic value of this state.
-            move is not used by the caller.
+            (value, move) where value is the best achievable value for the
+            opponent; move is not used by the caller.
         """
         gv = self.game_value(state)
         if gv != 0 or depth == self.max_depth:
@@ -317,10 +322,13 @@ class TeekoPlayer:
             return self.heuristic_game_value(state), None
 
         for succ_state, move in successors:
-            val, _ = self.max_value(succ_state, depth + 1)
+            val, _ = self.max_value(succ_state, depth + 1, alpha, beta)
             if val < best_val:
                 best_val = val
                 best_move = move
+            beta = min(beta, best_val)
+            if alpha >= beta:
+                break  # alpha cutoff
 
         return best_val, best_move
 
